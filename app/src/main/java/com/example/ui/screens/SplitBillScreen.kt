@@ -61,6 +61,8 @@ import com.example.ui.theme.NotoSansBengaliFamily
 import kotlinx.coroutines.delay
 import java.math.BigDecimal
 
+private val TIP_PRESETS = listOf("0", "5", "10", "15", "20")
+
 @Composable
 fun SplitBillScreen(
     state: SplitBillState,
@@ -85,13 +87,12 @@ fun SplitBillScreen(
     }
 
     val b = state.breakdown
-    val perPersonFormatted = MathEvaluator.formatCurrency(b.perPerson)
-    val grandTotalFormatted = MathEvaluator.formatCurrency(b.grandTotal)
-    val tipFormatted = MathEvaluator.formatCurrency(b.tipAmount)
+    val perPersonFormatted = remember(b.perPerson) { MathEvaluator.formatCurrency(b.perPerson) }
+    val grandTotalFormatted = remember(b.grandTotal) { MathEvaluator.formatCurrency(b.grandTotal) }
+    val tipFormatted = remember(b.tipAmount) { MathEvaluator.formatCurrency(b.tipAmount) }
     val words = remember(b.perPerson, wordLanguage) {
         NumberToWordsConverter.convert(b.perPerson, wordLanguage)
     }
-    val tipPresets = listOf("0", "5", "10", "15", "20")
 
     Column(
         modifier = modifier
@@ -351,7 +352,7 @@ fun SplitBillScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            tipPresets.forEach { preset ->
+                            TIP_PRESETS.forEach { preset ->
                                 GlassPresetChip(
                                     label = "$preset%",
                                     selected = state.tipPercentInput == preset,

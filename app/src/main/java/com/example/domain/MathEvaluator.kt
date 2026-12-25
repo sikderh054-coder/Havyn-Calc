@@ -100,9 +100,35 @@ object MathEvaluator {
 
     fun formatCurrency(value: BigDecimal): String {
         val rounded = value.setScale(2, RoundingMode.HALF_UP)
-        val symbols = DecimalFormatSymbols(Locale.US)
-        val formatter = DecimalFormat("#,##0.##", symbols)
-        return formatter.format(rounded)
+        if (rounded.compareTo(BigDecimal.ZERO) == 0) return "0"
+
+        val plain = rounded.toPlainString()
+        val dotIndex = plain.indexOf('.')
+        val intPart = if (dotIndex >= 0) plain.substring(0, dotIndex) else plain
+        val isNegative = intPart.startsWith("-")
+        val digits = if (isNegative) intPart.substring(1) else intPart
+
+        val grouped = StringBuilder(digits.length + digits.length / 3 + 4)
+        if (isNegative) grouped.append('-')
+        val len = digits.length
+        for (i in 0 until len) {
+            grouped.append(digits[i])
+            val remaining = len - i - 1
+            if (remaining > 0 && remaining % 3 == 0) {
+                grouped.append(',')
+            }
+        }
+
+        if (dotIndex >= 0) {
+            var end = plain.length
+            while (end > dotIndex + 1 && plain[end - 1] == '0') {
+                end--
+            }
+            if (end > dotIndex + 1) {
+                grouped.append('.').append(plain, dotIndex + 1, end)
+            }
+        }
+        return grouped.toString()
     }
 
     fun formatPlainForCopy(value: BigDecimal): String {

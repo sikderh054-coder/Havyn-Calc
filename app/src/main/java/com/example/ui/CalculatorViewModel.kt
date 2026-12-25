@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -105,22 +107,27 @@ class CalculatorViewModel(
 
     init {
         viewModelScope.launch {
-            preferences.collect { prefs ->
-                _calcState.update { state ->
-                    if (state.errorType != null) state
-                    else state.copy(
-                        wordsText = NumberToWordsConverter.convert(
-                            state.numericValue,
-                            prefs.wordLanguage
+            preferences
+                .map { it.wordLanguage }
+                .distinctUntilChanged()
+                .collect { lang ->
+                    _calcState.update { state ->
+                        if (state.errorType != null) state
+                        else state.copy(
+                            wordsText = NumberToWordsConverter.convert(
+                                state.numericValue,
+                                lang
+                            )
                         )
-                    )
+                    }
                 }
-            }
         }
     }
 
     fun selectTab(tab: AppTab) {
-        _selectedTab.value = tab
+        if (_selectedTab.value != tab) {
+            _selectedTab.value = tab
+        }
     }
 
     fun toggleDarkMode() {
@@ -383,6 +390,7 @@ class CalculatorViewModel(
     fun onDiscountOriginalPriceChanged(value: String) {
         val sanitized = sanitizeDecimalInput(value)
         _discountState.update { current ->
+            if (current.originalPriceInput == sanitized) return@update current
             current.copy(
                 originalPriceInput = sanitized,
                 breakdown = LifeCalculators.calculateDiscount(sanitized, current.discountPercentInput)
@@ -396,6 +404,7 @@ class CalculatorViewModel(
             if (it > BigDecimal(100)) "100" else sanitized
         } ?: sanitized
         _discountState.update { current ->
+            if (current.discountPercentInput == clamped) return@update current
             current.copy(
                 discountPercentInput = clamped,
                 breakdown = LifeCalculators.calculateDiscount(current.originalPriceInput, clamped)
@@ -422,6 +431,7 @@ class CalculatorViewModel(
     fun onSplitTotalChanged(value: String) {
         val sanitized = sanitizeDecimalInput(value)
         _splitState.update { current ->
+            if (current.totalBillInput == sanitized) return@update current
             current.copy(
                 totalBillInput = sanitized,
                 breakdown = LifeCalculators.calculateSplitBill(
@@ -436,6 +446,7 @@ class CalculatorViewModel(
     fun onSplitFriendsChanged(count: Int) {
         val safeCount = count.coerceIn(1, 99)
         _splitState.update { current ->
+            if (current.friendsCount == safeCount) return@update current
             current.copy(
                 friendsCount = safeCount,
                 breakdown = LifeCalculators.calculateSplitBill(
@@ -450,6 +461,7 @@ class CalculatorViewModel(
     fun onSplitTipChanged(tip: String) {
         val sanitized = sanitizeDecimalInput(tip)
         _splitState.update { current ->
+            if (current.tipPercentInput == sanitized) return@update current
             current.copy(
                 tipPercentInput = sanitized,
                 breakdown = LifeCalculators.calculateSplitBill(

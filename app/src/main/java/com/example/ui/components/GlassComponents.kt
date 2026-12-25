@@ -1,17 +1,11 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,7 +35,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -64,12 +59,21 @@ import com.example.domain.WordLanguage
 import com.example.ui.theme.GlassTheme
 import com.example.ui.theme.NotoSansBengaliFamily
 import com.example.ui.theme.PlusJakartaSansFamily
-import kotlin.math.cos
-import kotlin.math.sin
+
+private val PillShape = RoundedCornerShape(percent = 50)
+private val DefaultCardShape = RoundedCornerShape(30.dp)
+private val KeySpringSpec = spring<Float>(
+    dampingRatio = Spring.DampingRatioMediumBouncy,
+    stiffness = Spring.StiffnessHigh
+)
+private val FastFlashOutSpec = tween<Float>(durationMillis = 120)
+private val InstantFlashInSpec = tween<Float>(durationMillis = 32)
+private val FastColorSpec = tween<Color>(durationMillis = 180)
 
 /**
- * Pure monochrome Liquid Glass canvas (#000000 pitch-black in Dark Mode, #F5F5F7 in Light Mode)
- * with ultra-subtle drifting silver/white caustic light glows for realistic glass refraction.
+ * Pure monochrome Liquid Glass canvas (#000000 pitch-black in Dark Mode, #F5F5F7 in Light Mode).
+ * Uses drawWithCache so all radial caustic gradients are computed ONCE per size/theme change
+ * with ZERO per-frame allocations and ZERO continuous UI-thread animation churn.
  */
 @Composable
 fun AuroraGlassBackground(
@@ -77,95 +81,67 @@ fun AuroraGlassBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = GlassTheme.palette
-    val bgStart by animateColorAsState(palette.bgStart, tween(340), label = "bgStart")
-    val bgMid by animateColorAsState(palette.bgMid, tween(340), label = "bgMid")
-    val bgEnd by animateColorAsState(palette.bgEnd, tween(340), label = "bgEnd")
-    val orbOne by animateColorAsState(palette.orbOne, tween(380), label = "orbOne")
-    val orbTwo by animateColorAsState(palette.orbTwo, tween(380), label = "orbTwo")
-    val orbThree by animateColorAsState(palette.orbThree, tween(380), label = "orbThree")
+    val bgStart by animateColorAsState(palette.bgStart, FastColorSpec, label = "bgStart")
+    val bgMid by animateColorAsState(palette.bgMid, FastColorSpec, label = "bgMid")
+    val bgEnd by animateColorAsState(palette.bgEnd, FastColorSpec, label = "bgEnd")
 
-    val infiniteTransition = rememberInfiniteTransition(label = "liquid_caustic_drift")
-    val phase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (Math.PI * 2).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 26000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "caustic_phase"
-    )
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val w = size.width
+                val h = size.height
+                val baseDim = maxOf(w, h)
+                val causticAlpha = if (palette.isDark) 0.085f else 0.55f
 
-    Box(modifier = modifier.fillMaxSize()) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val baseDim = maxOf(w, h)
-
-            drawRect(
-                brush = Brush.linearGradient(
+                val baseBrush = Brush.linearGradient(
                     colors = listOf(bgStart, bgMid, bgEnd),
                     start = Offset.Zero,
                     end = Offset(w, h)
                 )
-            )
 
-            // Whisper-subtle silver/white liquid light caustics so #000000 stays crisp & pitch black
-            val causticAlpha = if (palette.isDark) 0.085f else 0.55f
-
-            val c1 = Offset(
-                x = w * (0.16f + 0.07f * sin(phase)),
-                y = h * (0.12f + 0.05f * cos(phase))
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(orbOne.copy(alpha = causticAlpha), Color.Transparent),
+                val c1 = Offset(w * 0.16f, h * 0.12f)
+                val r1 = baseDim * 0.44f
+                val orbBrush1 = Brush.radialGradient(
+                    colors = listOf(palette.orbOne.copy(alpha = causticAlpha), Color.Transparent),
                     center = c1,
-                    radius = baseDim * 0.44f
-                ),
-                center = c1,
-                radius = baseDim * 0.44f
-            )
+                    radius = r1
+                )
 
-            val c2 = Offset(
-                x = w * (0.88f + 0.06f * cos(phase + 1.4f)),
-                y = h * (0.40f + 0.07f * sin(phase + 1.4f))
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(orbTwo.copy(alpha = causticAlpha * 0.72f), Color.Transparent),
+                val c2 = Offset(w * 0.88f, h * 0.40f)
+                val r2 = baseDim * 0.40f
+                val orbBrush2 = Brush.radialGradient(
+                    colors = listOf(palette.orbTwo.copy(alpha = causticAlpha * 0.72f), Color.Transparent),
                     center = c2,
-                    radius = baseDim * 0.40f
-                ),
-                center = c2,
-                radius = baseDim * 0.40f
-            )
+                    radius = r2
+                )
 
-            val c3 = Offset(
-                x = w * (0.25f + 0.08f * sin(phase + 2.8f)),
-                y = h * (0.88f + 0.05f * cos(phase + 2.8f))
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(orbThree.copy(alpha = causticAlpha * 0.60f), Color.Transparent),
+                val c3 = Offset(w * 0.25f, h * 0.88f)
+                val r3 = baseDim * 0.38f
+                val orbBrush3 = Brush.radialGradient(
+                    colors = listOf(palette.orbThree.copy(alpha = causticAlpha * 0.60f), Color.Transparent),
                     center = c3,
-                    radius = baseDim * 0.38f
-                ),
-                center = c3,
-                radius = baseDim * 0.38f
-            )
-        }
-        content()
-    }
+                    radius = r3
+                )
+
+                onDrawBehind {
+                    drawRect(brush = baseBrush)
+                    drawCircle(brush = orbBrush1, center = c1, radius = r1)
+                    drawCircle(brush = orbBrush2, center = c2, radius = r2)
+                    drawCircle(brush = orbBrush3, center = c3, radius = r3)
+                }
+            },
+        content = content
+    )
 }
 
 /**
- * Refined Liquid Glass surface with translucent frosted fill, delicate diagonal specular border,
- * and subtle upper-edge inner glass reflection.
+ * Refined Liquid Glass surface with cached gradient fills, specular border, and upper inner reflection.
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(30.dp),
+    shape: Shape = DefaultCardShape,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     elevation: Dp = 8.dp,
     borderColor: Color? = null,
@@ -174,47 +150,53 @@ fun GlassCard(
     val palette = GlassTheme.palette
     val resolvedBorder = borderColor ?: palette.cardBorder
     val shadowAlpha = if (palette.isDark) 0.55f else 0.08f
+    val shadowColor = remember(shadowAlpha) { Color.Black.copy(alpha = shadowAlpha) }
+
+    val fillBrush = remember(palette.cardFillTop, palette.cardFillBottom) {
+        Brush.verticalGradient(colors = listOf(palette.cardFillTop, palette.cardFillBottom))
+    }
+    val borderBrush = remember(palette.cardSpecular, resolvedBorder) {
+        Brush.linearGradient(
+            colors = listOf(
+                palette.cardSpecular,
+                resolvedBorder,
+                resolvedBorder.copy(alpha = resolvedBorder.alpha * 0.35f),
+                palette.cardSpecular.copy(alpha = palette.cardSpecular.alpha * 0.55f)
+            )
+        )
+    }
 
     Box(
         modifier = modifier
             .shadow(
                 elevation = elevation,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = shadowAlpha),
-                spotColor = Color.Black.copy(alpha = shadowAlpha)
+                ambientColor = shadowColor,
+                spotColor = shadowColor
             )
             .clip(shape)
-            .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(palette.cardFillTop, palette.cardFillBottom)
+            .background(brush = fillBrush)
+            .drawWithCache {
+                val glowHeight = size.height * 0.24f
+                val cornerPx = 30.dp.toPx()
+                val glowBrush = Brush.verticalGradient(
+                    colors = listOf(palette.cardInnerGlow, Color.Transparent),
+                    startY = 0f,
+                    endY = glowHeight
                 )
-            )
-            .drawWithContent {
-                drawContent()
-                // Subtle top specular highlight band simulating curved liquid glass refraction
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(palette.cardInnerGlow, Color.Transparent),
-                        startY = 0f,
-                        endY = size.height * 0.24f
-                    ),
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, size.height * 0.24f),
-                    cornerRadius = CornerRadius(30.dp.toPx(), 30.dp.toPx())
-                )
-            }
-            .border(
-                width = 0.85.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        palette.cardSpecular,
-                        resolvedBorder,
-                        resolvedBorder.copy(alpha = resolvedBorder.alpha * 0.35f),
-                        palette.cardSpecular.copy(alpha = palette.cardSpecular.alpha * 0.55f)
+                val glowSize = Size(size.width, glowHeight)
+                val glowRadius = CornerRadius(cornerPx, cornerPx)
+                onDrawWithContent {
+                    drawContent()
+                    drawRoundRect(
+                        brush = glowBrush,
+                        topLeft = Offset.Zero,
+                        size = glowSize,
+                        cornerRadius = glowRadius
                     )
-                ),
-                shape = shape
-            )
+                }
+            }
+            .border(width = 0.85.dp, brush = borderBrush, shape = shape)
             .padding(contentPadding),
         content = content
     )
@@ -229,8 +211,9 @@ enum class GlassKeyStyle {
 }
 
 /**
- * Tactile iPhone-inspired Liquid Glass circular/pill key with crisp B&W contrast,
- * inner specular rim, spring press bounce, and liquid press refraction flash.
+ * Tactile iPhone-inspired Liquid Glass circular/pill key optimized for zero-lag taps:
+ * all brushes are cached per palette/style and press scale/refraction execute purely in the
+ * graphics/draw phase without recomposing the button label.
  */
 @Composable
 fun GlassCalcKey(
@@ -246,40 +229,47 @@ fun GlassCalcKey(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressed) 0.91f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = KeySpringSpec,
         label = "key_scale"
     )
-    val flashAlpha by animateFloatAsState(
+    val flashState = animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
-        animationSpec = tween(durationMillis = if (isPressed) 60 else 180),
+        animationSpec = if (isPressed) InstantFlashInSpec else FastFlashOutSpec,
         label = "key_flash"
     )
 
-    val shape = RoundedCornerShape(percent = 50)
-    val bgBrush = when (style) {
-        GlassKeyStyle.NUMBER -> Brush.verticalGradient(
-            listOf(palette.keyNumberFillTop, palette.keyNumberFillBottom)
-        )
-        GlassKeyStyle.UTILITY, GlassKeyStyle.DANGER -> Brush.verticalGradient(
-            listOf(palette.keyUtilityFillTop, palette.keyUtilityFillBottom)
-        )
-        GlassKeyStyle.OPERATOR -> Brush.verticalGradient(
-            listOf(palette.keyOperatorFillTop, palette.keyOperatorFillBottom)
-        )
-        GlassKeyStyle.EQUALS -> Brush.verticalGradient(
-            listOf(palette.keyEqualsStart, palette.keyEqualsEnd)
-        )
+    val bgBrush = remember(palette, style) {
+        when (style) {
+            GlassKeyStyle.NUMBER -> Brush.verticalGradient(
+                listOf(palette.keyNumberFillTop, palette.keyNumberFillBottom)
+            )
+            GlassKeyStyle.UTILITY, GlassKeyStyle.DANGER -> Brush.verticalGradient(
+                listOf(palette.keyUtilityFillTop, palette.keyUtilityFillBottom)
+            )
+            GlassKeyStyle.OPERATOR -> Brush.verticalGradient(
+                listOf(palette.keyOperatorFillTop, palette.keyOperatorFillBottom)
+            )
+            GlassKeyStyle.EQUALS -> Brush.verticalGradient(
+                listOf(palette.keyEqualsStart, palette.keyEqualsEnd)
+            )
+        }
     }
-    val borderColor = when (style) {
-        GlassKeyStyle.NUMBER -> palette.keyNumberBorder
-        GlassKeyStyle.UTILITY, GlassKeyStyle.DANGER -> palette.keyUtilityBorder
-        GlassKeyStyle.OPERATOR -> palette.keyOperatorBorder
-        GlassKeyStyle.EQUALS -> if (palette.isDark) Color.White else Color.Black.copy(alpha = 0.35f)
+    val borderBrush = remember(palette, style) {
+        val borderColor = when (style) {
+            GlassKeyStyle.NUMBER -> palette.keyNumberBorder
+            GlassKeyStyle.UTILITY, GlassKeyStyle.DANGER -> palette.keyUtilityBorder
+            GlassKeyStyle.OPERATOR -> palette.keyOperatorBorder
+            GlassKeyStyle.EQUALS -> if (palette.isDark) Color.White else Color.Black.copy(alpha = 0.35f)
+        }
+        Brush.linearGradient(
+            listOf(
+                borderColor,
+                borderColor.copy(alpha = borderColor.alpha * 0.35f),
+                borderColor.copy(alpha = borderColor.alpha * 0.72f)
+            )
+        )
     }
     val contentColor = when (style) {
         GlassKeyStyle.NUMBER -> palette.keyNumberContent
@@ -288,64 +278,61 @@ fun GlassCalcKey(
         GlassKeyStyle.OPERATOR -> palette.keyOperatorContent
         GlassKeyStyle.EQUALS -> palette.keyEqualsContent
     }
-    val shadowColor = if (style == GlassKeyStyle.EQUALS && palette.isDark) {
-        Color.White.copy(alpha = 0.16f)
-    } else {
-        Color.Black.copy(alpha = if (palette.isDark) 0.45f else 0.08f)
+    val shadowColor = remember(palette.isDark, style) {
+        if (style == GlassKeyStyle.EQUALS && palette.isDark) {
+            Color.White.copy(alpha = 0.16f)
+        } else {
+            Color.Black.copy(alpha = if (palette.isDark) 0.45f else 0.08f)
+        }
+    }
+    val rippleIndication = remember(contentColor) {
+        ripple(bounded = true, color = contentColor.copy(alpha = 0.18f))
     }
 
     Box(
         modifier = modifier
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val s = scaleState.value
+                scaleX = s
+                scaleY = s
             }
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .shadow(
                 elevation = if (style == GlassKeyStyle.EQUALS) 8.dp else 4.dp,
-                shape = shape,
+                shape = PillShape,
                 ambientColor = shadowColor,
                 spotColor = shadowColor
             )
-            .clip(shape)
+            .clip(PillShape)
             .background(bgBrush)
-            .drawWithContent {
-                drawContent()
-                // Delicate top specular crescent inside the liquid-glass key
-                if (style != GlassKeyStyle.EQUALS) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (palette.isDark) 0.12f else 0.42f),
-                                Color.Transparent
-                            ),
-                            startY = 0f,
-                            endY = size.height * 0.42f
-                        )
+            .drawWithCache {
+                val specularBrush = if (style != GlassKeyStyle.EQUALS) {
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (palette.isDark) 0.12f else 0.42f),
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = size.height * 0.42f
                     )
-                }
-                // Liquid refraction highlight flash on press
-                if (flashAlpha > 0.01f) {
-                    drawRect(
-                        color = palette.pressFlash.copy(alpha = palette.pressFlash.alpha * flashAlpha)
-                    )
+                } else null
+                val baseFlashAlpha = palette.pressFlash.alpha
+                onDrawWithContent {
+                    drawContent()
+                    if (specularBrush != null) {
+                        drawRect(brush = specularBrush)
+                    }
+                    val f = flashState.value
+                    if (f > 0.01f) {
+                        drawRect(color = palette.pressFlash.copy(alpha = baseFlashAlpha * f))
+                    }
                 }
             }
-            .border(
-                width = 0.85.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        borderColor,
-                        borderColor.copy(alpha = borderColor.alpha * 0.35f),
-                        borderColor.copy(alpha = borderColor.alpha * 0.72f)
-                    )
-                ),
-                shape = shape
-            )
+            .border(width = 0.85.dp, brush = borderBrush, shape = PillShape)
             .clickable(
                 interactionSource = interactionSource,
-                indication = ripple(bounded = true, color = contentColor.copy(alpha = 0.18f)),
+                indication = rippleIndication,
                 role = Role.Button,
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -389,9 +376,9 @@ fun WordLanguageToggle(
     val palette = GlassTheme.palette
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(PillShape)
             .background(palette.pillTrack)
-            .border(0.8.dp, palette.cardBorder, RoundedCornerShape(50))
+            .border(0.8.dp, palette.cardBorder, PillShape)
             .padding(3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -421,9 +408,9 @@ private fun LanguageChip(
     onClick: () -> Unit
 ) {
     val palette = GlassTheme.palette
-    val bg by animateColorAsState(
+    val bgState = animateColorAsState(
         targetValue = if (isSelected) palette.pillActive else Color.Transparent,
-        animationSpec = tween(220),
+        animationSpec = FastColorSpec,
         label = "lang_bg"
     )
     val fg by animateColorAsState(
@@ -432,15 +419,15 @@ private fun LanguageChip(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
-        animationSpec = tween(220),
+        animationSpec = FastColorSpec,
         label = "lang_fg"
     )
     Box(
         modifier = Modifier
             .testTag(testTag)
             .defaultMinSize(minWidth = 48.dp, minHeight = 34.dp)
-            .clip(RoundedCornerShape(50))
-            .background(bg)
+            .clip(PillShape)
+            .drawBehind { drawRect(bgState.value) }
             .clickable(role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
@@ -469,7 +456,7 @@ fun CopyResultButton(
     val palette = GlassTheme.palette
     val bg by animateColorAsState(
         targetValue = if (copied) palette.pillActive else palette.pillTrack,
-        animationSpec = tween(200),
+        animationSpec = FastColorSpec,
         label = "copy_bg"
     )
     val fg by animateColorAsState(
@@ -478,7 +465,7 @@ fun CopyResultButton(
         } else {
             MaterialTheme.colorScheme.onSurface
         },
-        animationSpec = tween(200),
+        animationSpec = FastColorSpec,
         label = "copy_fg"
     )
 
@@ -487,7 +474,7 @@ fun CopyResultButton(
         modifier = modifier
             .testTag(testTag)
             .defaultMinSize(minHeight = 48.dp),
-        shape = RoundedCornerShape(50),
+        shape = PillShape,
         color = bg,
         border = BorderStroke(
             width = 0.8.dp,
@@ -538,7 +525,7 @@ fun GlassPresetChip(
         modifier = modifier
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-        shape = RoundedCornerShape(50),
+        shape = PillShape,
         color = bg,
         border = BorderStroke(
             width = 0.8.dp,

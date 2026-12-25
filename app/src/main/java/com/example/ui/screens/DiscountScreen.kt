@@ -63,6 +63,8 @@ import com.example.ui.theme.NotoSansBengaliFamily
 import kotlinx.coroutines.delay
 import java.math.BigDecimal
 
+private val DISCOUNT_PRESETS = listOf("5", "10", "15", "20", "25", "50", "75")
+
 @Composable
 fun DiscountScreen(
     state: DiscountState,
@@ -86,13 +88,17 @@ fun DiscountScreen(
     }
 
     val b = state.breakdown
-    val finalFormatted = MathEvaluator.formatCurrency(b.finalPrice)
-    val savedFormatted = MathEvaluator.formatCurrency(b.savedAmount)
+    val finalFormatted = remember(b.finalPrice) { MathEvaluator.formatCurrency(b.finalPrice) }
+    val savedFormatted = remember(b.savedAmount) { MathEvaluator.formatCurrency(b.savedAmount) }
     val finalWords = remember(b.finalPrice, wordLanguage) {
         NumberToWordsConverter.convert(b.finalPrice, wordLanguage)
     }
-    val pctFloat = (b.discountPercent.toFloat()).coerceIn(0f, 100f)
-    val presets = listOf("5", "10", "15", "20", "25", "50", "75")
+    val pctFloat = remember(b.discountPercent) { (b.discountPercent.toFloat()).coerceIn(0f, 100f) }
+    val payFraction = remember(pctFloat) { ((100f - pctFloat) / 100f).coerceIn(0f, 1f) }
+    val payBarBrush = remember(palette.keyEqualsStart, palette.keyEqualsEnd) {
+        Brush.horizontalGradient(listOf(palette.keyEqualsStart, palette.keyEqualsEnd))
+    }
+    var sliderDragValue by remember(pctFloat) { mutableStateOf(pctFloat.coerceIn(0f, 95f)) }
 
     Column(
         modifier = modifier
@@ -203,7 +209,6 @@ fun DiscountScreen(
                     }
 
                     // Visual savings ratio bar (monochrome liquid glass)
-                    val payFraction = ((100f - pctFloat) / 100f).coerceIn(0f, 1f)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -216,11 +221,7 @@ fun DiscountScreen(
                                 .fillMaxHeight()
                                 .fillMaxWidth(payFraction)
                                 .clip(RoundedCornerShape(50))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(palette.keyEqualsStart, palette.keyEqualsEnd)
-                                    )
-                                )
+                                .background(payBarBrush)
                         )
                     }
 
@@ -322,8 +323,14 @@ fun DiscountScreen(
                     )
 
                     Slider(
-                        value = pctFloat,
-                        onValueChange = { onDiscountPercentChange(it.toInt().toString()) },
+                        value = sliderDragValue,
+                        onValueChange = { next ->
+                            sliderDragValue = next
+                            val nextInt = next.toInt().toString()
+                            if (nextInt != state.discountPercentInput) {
+                                onDiscountPercentChange(nextInt)
+                            }
+                        },
                         valueRange = 0f..95f,
                         colors = SliderDefaults.colors(
                             thumbColor = MaterialTheme.colorScheme.primary,
@@ -346,7 +353,7 @@ fun DiscountScreen(
                             .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        presets.forEach { preset ->
+                        DISCOUNT_PRESETS.forEach { preset ->
                             GlassPresetChip(
                                 label = "$preset%",
                                 selected = state.discountPercentInput == preset,

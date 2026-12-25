@@ -1,9 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -97,14 +93,17 @@ fun StandardCalculatorScreen(
         else -> 27.sp
     }
 
-    val expressionLine = when {
-        state.justEvaluated && state.previousExpression.isNotBlank() -> state.previousExpression
-        state.expression.isNotBlank() -> state.expression
-            .replace("+", " + ")
-            .replace("−", " − ")
-            .replace("×", " × ")
-            .replace("÷", " ÷ ")
-        else -> stringResource(R.string.calculator_hint_ready)
+    val readyHint = stringResource(R.string.calculator_hint_ready)
+    val expressionLine = remember(state.justEvaluated, state.previousExpression, state.expression, readyHint) {
+        when {
+            state.justEvaluated && state.previousExpression.isNotBlank() -> state.previousExpression
+            state.expression.isNotBlank() -> state.expression
+                .replace("+", " + ")
+                .replace("−", " − ")
+                .replace("×", " × ")
+                .replace("÷", " ÷ ")
+            else -> readyHint
+        }
     }
 
     Column(
@@ -158,7 +157,7 @@ fun StandardCalculatorScreen(
                 ) {
                     val exprScroll = rememberScrollState()
                     LaunchedEffect(expressionLine) {
-                        exprScroll.animateScrollTo(exprScroll.maxValue)
+                        exprScroll.scrollTo(exprScroll.maxValue)
                     }
                     Text(
                         text = expressionLine,
@@ -203,36 +202,31 @@ fun StandardCalculatorScreen(
                     HorizontalDivider(color = palette.subtleDivider, thickness = 1.dp)
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    // Number-to-Words Readout (English or Bengali)
-                    AnimatedContent(
-                        targetState = Pair(wordLanguage, state.wordsText),
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "words_transition"
-                    ) { (lang, words) ->
-                        val fallback = if (lang == WordLanguage.ENGLISH) {
-                            stringResource(R.string.words_placeholder)
-                        } else {
-                            stringResource(R.string.words_placeholder_bn)
-                        }
-                        Text(
-                            text = if (errorLabel != null) "" else words.ifBlank { fallback },
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
-                            fontFamily = if (lang == WordLanguage.BENGALI) {
-                                NotoSansBengaliFamily
-                            } else {
-                                MaterialTheme.typography.bodyMedium.fontFamily
-                            },
-                            fontWeight = FontWeight.Medium,
-                            fontSize = if (lang == WordLanguage.BENGALI) 15.sp else 13.5.sp,
-                            lineHeight = 20.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.End,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("calc_words_text")
-                        )
+                    // Number-to-Words Readout (English or Bengali) — instant update with zero crossfade lag
+                    val fallback = if (wordLanguage == WordLanguage.ENGLISH) {
+                        stringResource(R.string.words_placeholder)
+                    } else {
+                        stringResource(R.string.words_placeholder_bn)
                     }
+                    val wordsOutput = if (errorLabel != null) "" else state.wordsText.ifBlank { fallback }
+                    Text(
+                        text = wordsOutput,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                        fontFamily = if (wordLanguage == WordLanguage.BENGALI) {
+                            NotoSansBengaliFamily
+                        } else {
+                            MaterialTheme.typography.bodyMedium.fontFamily
+                        },
+                        fontWeight = FontWeight.Medium,
+                        fontSize = if (wordLanguage == WordLanguage.BENGALI) 15.sp else 13.5.sp,
+                        lineHeight = 20.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("calc_words_text")
+                    )
                 }
             }
         }

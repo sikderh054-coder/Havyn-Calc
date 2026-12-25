@@ -6,15 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,11 +62,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,10 +77,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -101,47 +100,73 @@ import com.example.ui.screens.HistoryPanel
 import com.example.ui.screens.SplitBillScreen
 import com.example.ui.screens.StandardCalculatorScreen
 import com.example.ui.theme.GlassTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+private val NavPillShape = RoundedCornerShape(percent = 50)
+private val LogoMarkShape = RoundedCornerShape(11.dp)
+private val HistoryCardShape = RoundedCornerShape(30.dp)
+private val ModalSheetShape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GlassCalcApp(viewModel: CalculatorViewModel) {
-    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
-    val calcState by viewModel.calcState.collectAsStateWithLifecycle()
-    val discountState by viewModel.discountState.collectAsStateWithLifecycle()
-    val splitState by viewModel.splitState.collectAsStateWithLifecycle()
-    val ageState by viewModel.ageState.collectAsStateWithLifecycle()
-    val historyEntries by viewModel.historyEntries.collectAsStateWithLifecycle()
-    val historySearch by viewModel.historySearch.collectAsStateWithLifecycle()
+    val isDarkMode by remember(viewModel) {
+        viewModel.preferences.map { it.isDarkMode }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = true)
 
     val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showHistorySheet by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
 
-    val copiedMessage = stringResource(R.string.copied_toast)
-    val savedMessage = stringResource(R.string.saved_toast)
-
-    val copyToClipboard: (String) -> Unit = { text ->
-        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("Havyn Result", text))
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(copiedMessage)
+    // Pre-warm all 4 tabs right after the first frame so every tab switch is instant (0ms)
+    var warmedTabs by remember { mutableStateOf(setOf(AppTab.CALCULATOR)) }
+    LaunchedEffect(Unit) {
+        val pending = listOf(AppTab.DISCOUNT, AppTab.SPLIT, AppTab.AGE)
+        for (tab in pending) {
+            withFrameNanos { }
+            warmedTabs = warmedTabs + tab
+        }
+    }
+    LaunchedEffect(selectedTab) {
+        focusManager.clearFocus()
+        if (selectedTab !in warmedTabs) {
+            warmedTabs = warmedTabs + selectedTab
         }
     }
 
-    val notifySaved: () -> Unit = {
-        scope.launch {
-            snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(savedMessage)
+    val copiedMessage = stringResource(R.string.copied_toast)
+    val savedMessage = stringResource(R.string.saved_toast)
+
+    val copyToClipboard = remember(context, scope, snackbarHostState, copiedMessage) {
+        { text: String ->
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText("Havyn Result", text))
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(copiedMessage)
+            }
+            Unit
+        }
+    }
+
+    val notifySaved = remember(scope, snackbarHostState, savedMessage) {
+        {
+            scope.launch {
+                snackbarHostState.currentSnackbarData?.dismiss()
+                snackbarHostState.showSnackbar(savedMessage)
+            }
+            Unit
         }
     }
 
     // Back handler for secondary tabs returns smoothly to Standard Calculator
-    BackHandler(enabled = selectedTab != AppTab.CALCULATOR && !showHistorySheet) {
+    BackHandler(enabled = selectedTab != AppTab.CALCULATOR && !showHistorySheet && !showAboutDialog) {
         viewModel.selectTab(AppTab.CALCULATOR)
     }
 
@@ -160,8 +185,8 @@ fun GlassCalcApp(viewModel: CalculatorViewModel) {
                 },
                 topBar = {
                     GlassTopBar(
-                        isDarkMode = prefs.isDarkMode,
-                        historyCount = historyEntries.size,
+                        viewModel = viewModel,
+                        isDarkMode = isDarkMode,
                         showHistoryButton = !isExpanded,
                         onToggleTheme = viewModel::toggleDarkMode,
                         onOpenHistory = { showHistorySheet = true },
@@ -182,7 +207,7 @@ fun GlassCalcApp(viewModel: CalculatorViewModel) {
                         .padding(bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Main Calculator / Life Tools Area
+                    // Pre-warmed keep-alive tab container: instant 0ms switches, isolated recomposition
                     Box(
                         modifier = Modifier
                             .weight(if (isExpanded) 1.18f else 1f)
@@ -195,70 +220,38 @@ fun GlassCalcApp(viewModel: CalculatorViewModel) {
                             Modifier.fillMaxSize()
                         }
 
-                        AnimatedContent(
-                            targetState = selectedTab,
-                            transitionSpec = {
-                                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
-                                (fadeIn() + slideInHorizontally { it / 8 * dir }) togetherWith
-                                    (fadeOut() + slideOutHorizontally { -it / 8 * dir })
-                            },
-                            label = "tab_content",
-                            modifier = contentModifier
-                        ) { tab ->
-                            when (tab) {
-                                AppTab.CALCULATOR -> StandardCalculatorScreen(
-                                    state = calcState,
-                                    wordLanguage = prefs.wordLanguage,
-                                    onSelectLanguage = viewModel::setWordLanguage,
-                                    onDigit = viewModel::onDigit,
-                                    onDecimal = viewModel::onDecimal,
-                                    onOperator = viewModel::onOperator,
-                                    onPercent = viewModel::onPercent,
-                                    onToggleSign = viewModel::onToggleSign,
-                                    onParentheses = viewModel::onParentheses,
-                                    onBackspace = viewModel::onBackspace,
-                                    onClear = viewModel::onClear,
-                                    onEquals = viewModel::onEquals,
-                                    onCopyText = copyToClipboard
-                                )
-
-                                AppTab.DISCOUNT -> DiscountScreen(
-                                    state = discountState,
-                                    wordLanguage = prefs.wordLanguage,
-                                    onSelectLanguage = viewModel::setWordLanguage,
-                                    onOriginalPriceChange = viewModel::onDiscountOriginalPriceChanged,
-                                    onDiscountPercentChange = viewModel::onDiscountPercentChanged,
-                                    onCopyResult = copyToClipboard,
-                                    onSaveToHistory = {
-                                        viewModel.saveDiscountToHistory()
-                                        notifySaved()
-                                    }
-                                )
-
-                                AppTab.SPLIT -> SplitBillScreen(
-                                    state = splitState,
-                                    wordLanguage = prefs.wordLanguage,
-                                    onSelectLanguage = viewModel::setWordLanguage,
-                                    onTotalBillChange = viewModel::onSplitTotalChanged,
-                                    onFriendsCountChange = viewModel::onSplitFriendsChanged,
-                                    onTipPercentChange = viewModel::onSplitTipChanged,
-                                    onCopyResult = copyToClipboard,
-                                    onSaveToHistory = {
-                                        viewModel.saveSplitToHistory()
-                                        notifySaved()
-                                    }
-                                )
-
-                                AppTab.AGE -> AgeScreen(
-                                    state = ageState,
-                                    onBirthDateSelected = viewModel::onBirthDateSelected,
-                                    onAsOfDateSelected = viewModel::onAsOfDateSelected,
-                                    onCopyResult = copyToClipboard,
-                                    onSaveToHistory = {
-                                        viewModel.saveAgeToHistory()
-                                        notifySaved()
-                                    }
-                                )
+                        Box(modifier = contentModifier) {
+                            if (AppTab.CALCULATOR in warmedTabs) {
+                                KeepAliveTabSlot(active = selectedTab == AppTab.CALCULATOR) {
+                                    CalcTabHost(viewModel = viewModel, onCopyText = copyToClipboard)
+                                }
+                            }
+                            if (AppTab.DISCOUNT in warmedTabs) {
+                                KeepAliveTabSlot(active = selectedTab == AppTab.DISCOUNT) {
+                                    DiscountTabHost(
+                                        viewModel = viewModel,
+                                        onCopyResult = copyToClipboard,
+                                        onNotifySaved = notifySaved
+                                    )
+                                }
+                            }
+                            if (AppTab.SPLIT in warmedTabs) {
+                                KeepAliveTabSlot(active = selectedTab == AppTab.SPLIT) {
+                                    SplitTabHost(
+                                        viewModel = viewModel,
+                                        onCopyResult = copyToClipboard,
+                                        onNotifySaved = notifySaved
+                                    )
+                                }
+                            }
+                            if (AppTab.AGE in warmedTabs) {
+                                KeepAliveTabSlot(active = selectedTab == AppTab.AGE) {
+                                    AgeTabHost(
+                                        viewModel = viewModel,
+                                        onCopyResult = copyToClipboard,
+                                        onNotifySaved = notifySaved
+                                    )
+                                }
                             }
                         }
                     }
@@ -270,19 +263,11 @@ fun GlassCalcApp(viewModel: CalculatorViewModel) {
                                 .weight(0.82f)
                                 .fillMaxHeight()
                                 .padding(end = 16.dp),
-                            shape = RoundedCornerShape(30.dp),
+                            shape = HistoryCardShape,
                             contentPadding = PaddingValues(vertical = 8.dp),
                             elevation = 10.dp
                         ) {
-                            HistoryPanel(
-                                entries = historyEntries,
-                                searchQuery = historySearch,
-                                onSearchQueryChange = viewModel::updateHistorySearch,
-                                onUseResult = viewModel::loadHistoryResult,
-                                onUpdateNote = viewModel::updateHistoryNote,
-                                onDeleteEntry = viewModel::deleteHistoryEntry,
-                                onClearAll = viewModel::clearAllHistory
-                            )
+                            HistoryPanelHost(viewModel = viewModel)
                         }
                     }
                 }
@@ -297,20 +282,12 @@ fun GlassCalcApp(viewModel: CalculatorViewModel) {
                     sheetState = sheetState,
                     containerColor = if (palette.isDark) Color(0xF5141416) else Color(0xF7F5F5F7),
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+                    shape = ModalSheetShape
                 ) {
                     Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.82f)) {
-                        HistoryPanel(
-                            entries = historyEntries,
-                            searchQuery = historySearch,
-                            onSearchQueryChange = viewModel::updateHistorySearch,
-                            onUseResult = { entry ->
-                                viewModel.loadHistoryResult(entry)
-                                showHistorySheet = false
-                            },
-                            onUpdateNote = viewModel::updateHistoryNote,
-                            onDeleteEntry = viewModel::deleteHistoryEntry,
-                            onClearAll = viewModel::clearAllHistory,
+                        HistoryPanelHost(
+                            viewModel = viewModel,
+                            onAfterUseResult = { showHistorySheet = false },
                             onClose = { showHistorySheet = false }
                         )
                     }
@@ -333,10 +310,175 @@ fun GlassCalcApp(viewModel: CalculatorViewModel) {
     }
 }
 
+/**
+ * Keeps a tab composed and measured in memory so switching back to it is instantaneous (0ms).
+ * Inactive tabs are placed offscreen and stripped from semantics so they never intercept taps,
+ * focus, or TalkBack navigation.
+ */
+@Composable
+private fun KeepAliveTabSlot(
+    active: Boolean,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = if (active) 1f else 0f }
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) {
+                    if (active) {
+                        placeable.place(0, 0)
+                    } else {
+                        // Place cleanly outside the viewport while keeping state & layout warm
+                        placeable.place(-placeable.width * 4 - 10_000, 0)
+                    }
+                }
+            }
+            .then(if (active) Modifier else Modifier.clearAndSetSemantics {})
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun CalcTabHost(
+    viewModel: CalculatorViewModel,
+    onCopyText: (String) -> Unit
+) {
+    val calcState by viewModel.calcState.collectAsStateWithLifecycle()
+    val wordLanguage by remember(viewModel) {
+        viewModel.preferences.map { it.wordLanguage }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = com.example.domain.WordLanguage.ENGLISH)
+
+    StandardCalculatorScreen(
+        state = calcState,
+        wordLanguage = wordLanguage,
+        onSelectLanguage = viewModel::setWordLanguage,
+        onDigit = viewModel::onDigit,
+        onDecimal = viewModel::onDecimal,
+        onOperator = viewModel::onOperator,
+        onPercent = viewModel::onPercent,
+        onToggleSign = viewModel::onToggleSign,
+        onParentheses = viewModel::onParentheses,
+        onBackspace = viewModel::onBackspace,
+        onClear = viewModel::onClear,
+        onEquals = viewModel::onEquals,
+        onCopyText = onCopyText
+    )
+}
+
+@Composable
+private fun DiscountTabHost(
+    viewModel: CalculatorViewModel,
+    onCopyResult: (String) -> Unit,
+    onNotifySaved: () -> Unit
+) {
+    val discountState by viewModel.discountState.collectAsStateWithLifecycle()
+    val wordLanguage by remember(viewModel) {
+        viewModel.preferences.map { it.wordLanguage }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = com.example.domain.WordLanguage.ENGLISH)
+
+    val onSave = remember(viewModel, onNotifySaved) {
+        {
+            viewModel.saveDiscountToHistory()
+            onNotifySaved()
+        }
+    }
+
+    DiscountScreen(
+        state = discountState,
+        wordLanguage = wordLanguage,
+        onSelectLanguage = viewModel::setWordLanguage,
+        onOriginalPriceChange = viewModel::onDiscountOriginalPriceChanged,
+        onDiscountPercentChange = viewModel::onDiscountPercentChanged,
+        onCopyResult = onCopyResult,
+        onSaveToHistory = onSave
+    )
+}
+
+@Composable
+private fun SplitTabHost(
+    viewModel: CalculatorViewModel,
+    onCopyResult: (String) -> Unit,
+    onNotifySaved: () -> Unit
+) {
+    val splitState by viewModel.splitState.collectAsStateWithLifecycle()
+    val wordLanguage by remember(viewModel) {
+        viewModel.preferences.map { it.wordLanguage }.distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = com.example.domain.WordLanguage.ENGLISH)
+
+    val onSave = remember(viewModel, onNotifySaved) {
+        {
+            viewModel.saveSplitToHistory()
+            onNotifySaved()
+        }
+    }
+
+    SplitBillScreen(
+        state = splitState,
+        wordLanguage = wordLanguage,
+        onSelectLanguage = viewModel::setWordLanguage,
+        onTotalBillChange = viewModel::onSplitTotalChanged,
+        onFriendsCountChange = viewModel::onSplitFriendsChanged,
+        onTipPercentChange = viewModel::onSplitTipChanged,
+        onCopyResult = onCopyResult,
+        onSaveToHistory = onSave
+    )
+}
+
+@Composable
+private fun AgeTabHost(
+    viewModel: CalculatorViewModel,
+    onCopyResult: (String) -> Unit,
+    onNotifySaved: () -> Unit
+) {
+    val ageState by viewModel.ageState.collectAsStateWithLifecycle()
+
+    val onSave = remember(viewModel, onNotifySaved) {
+        {
+            viewModel.saveAgeToHistory()
+            onNotifySaved()
+        }
+    }
+
+    AgeScreen(
+        state = ageState,
+        onBirthDateSelected = viewModel::onBirthDateSelected,
+        onAsOfDateSelected = viewModel::onAsOfDateSelected,
+        onCopyResult = onCopyResult,
+        onSaveToHistory = onSave
+    )
+}
+
+@Composable
+private fun HistoryPanelHost(
+    viewModel: CalculatorViewModel,
+    onAfterUseResult: (() -> Unit)? = null,
+    onClose: (() -> Unit)? = null
+) {
+    val historyEntries by viewModel.historyEntries.collectAsStateWithLifecycle()
+    val historySearch by viewModel.historySearch.collectAsStateWithLifecycle()
+
+    HistoryPanel(
+        entries = historyEntries,
+        searchQuery = historySearch,
+        onSearchQueryChange = viewModel::updateHistorySearch,
+        onUseResult = { entry ->
+            viewModel.loadHistoryResult(entry)
+            onAfterUseResult?.invoke()
+        },
+        onUpdateNote = viewModel::updateHistoryNote,
+        onDeleteEntry = viewModel::deleteHistoryEntry,
+        onClearAll = viewModel::clearAllHistory,
+        onClose = onClose
+    )
+}
+
 @Composable
 private fun GlassTopBar(
+    viewModel: CalculatorViewModel,
     isDarkMode: Boolean,
-    historyCount: Int,
     showHistoryButton: Boolean,
     onToggleTheme: () -> Unit,
     onOpenHistory: () -> Unit,
@@ -351,6 +493,20 @@ private fun GlassTopBar(
         ),
         label = "theme_icon_spin"
     )
+    val logoBgBrush = remember(palette.isDark) {
+        Brush.verticalGradient(
+            if (palette.isDark) listOf(Color(0xFF2C2C2E), Color(0xFF141416))
+            else listOf(Color(0xFF1C1C1E), Color(0xFF000000))
+        )
+    }
+    val logoBorderBrush = remember(palette.isDark) {
+        Brush.linearGradient(
+            listOf(
+                Color.White.copy(alpha = if (palette.isDark) 0.55f else 0.3f),
+                Color.White.copy(alpha = 0.12f)
+            )
+        )
+    }
 
     Row(
         modifier = Modifier
@@ -371,23 +527,9 @@ private fun GlassTopBar(
                     .testTag("top_logo_button")
                     .minimumInteractiveComponentSize()
                     .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            if (palette.isDark) listOf(Color(0xFF2C2C2E), Color(0xFF141416))
-                            else listOf(Color(0xFF1C1C1E), Color(0xFF000000))
-                        )
-                    )
-                    .border(
-                        width = 0.9.dp,
-                        brush = Brush.linearGradient(
-                            listOf(
-                                Color.White.copy(alpha = if (palette.isDark) 0.55f else 0.3f),
-                                Color.White.copy(alpha = 0.12f)
-                            )
-                        ),
-                        shape = RoundedCornerShape(11.dp)
-                    )
+                    .clip(LogoMarkShape)
+                    .background(logoBgBrush)
+                    .border(width = 0.9.dp, brush = logoBorderBrush, shape = LogoMarkShape)
                     .semantics { contentDescription = aboutCd }
                     .clickable(role = Role.Button, onClick = onOpenAbout),
                 contentAlignment = Alignment.Center
@@ -414,6 +556,10 @@ private fun GlassTopBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (showHistoryButton) {
+                val historyCount by remember(viewModel) {
+                    viewModel.historyEntries.map { it.size }.distinctUntilChanged()
+                }.collectAsStateWithLifecycle(initialValue = 0)
+
                 Surface(
                     shape = CircleShape,
                     color = palette.cardFillTop,
@@ -491,6 +637,18 @@ private fun GlassBottomNavigationBar(
             NavTabItem(AppTab.AGE, R.string.tab_age, Icons.Rounded.Cake, Icons.Outlined.Cake, "tab_age")
         )
     }
+    val navShadowColor = remember(palette.isDark) {
+        Color.Black.copy(alpha = if (palette.isDark) 0.65f else 0.10f)
+    }
+    val navBorderBrush = remember(palette.cardSpecular, palette.navBarBorder) {
+        Brush.linearGradient(
+            listOf(
+                palette.cardSpecular,
+                palette.navBarBorder,
+                palette.navBarBorder.copy(alpha = palette.navBarBorder.alpha * 0.4f)
+            )
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -505,23 +663,13 @@ private fun GlassBottomNavigationBar(
                 .widthIn(max = 520.dp)
                 .shadow(
                     elevation = 14.dp,
-                    shape = RoundedCornerShape(50),
-                    ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.65f else 0.10f),
-                    spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.65f else 0.10f)
+                    shape = NavPillShape,
+                    ambientColor = navShadowColor,
+                    spotColor = navShadowColor
                 )
-                .clip(RoundedCornerShape(50))
+                .clip(NavPillShape)
                 .background(palette.navBarFill)
-                .border(
-                    width = 0.9.dp,
-                    brush = Brush.linearGradient(
-                        listOf(
-                            palette.cardSpecular,
-                            palette.navBarBorder,
-                            palette.navBarBorder.copy(alpha = palette.navBarBorder.alpha * 0.4f)
-                        )
-                    ),
-                    shape = RoundedCornerShape(50)
-                )
+                .border(width = 0.9.dp, brush = navBorderBrush, shape = NavPillShape)
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -540,7 +688,7 @@ private fun GlassBottomNavigationBar(
                         .weight(1f)
                         .testTag(item.testTag)
                         .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
-                        .clip(RoundedCornerShape(50))
+                        .clip(NavPillShape)
                         .background(pillBg)
                         .clickable(
                             role = Role.Tab,
@@ -721,4 +869,3 @@ private fun AboutHavynDialog(
         }
     }
 }
-
