@@ -1,0 +1,6 @@
+{
+  "name": "Havyn",
+  "description": "Minimal monochrome liquid-glass calculator with English and Bengali number-to-words conversion, labeled history, and discount, split bill, and age calculators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

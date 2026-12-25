@@ -1,0 +1,542 @@
+package com.example.ui
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cake
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.LocalOffer
+import androidx.compose.material.icons.rounded.Cake
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
+import com.example.ui.components.AuroraGlassBackground
+import com.example.ui.components.GlassCard
+import com.example.ui.screens.AgeScreen
+import com.example.ui.screens.DiscountScreen
+import com.example.ui.screens.HistoryPanel
+import com.example.ui.screens.SplitBillScreen
+import com.example.ui.screens.StandardCalculatorScreen
+import com.example.ui.theme.GlassTheme
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GlassCalcApp(viewModel: CalculatorViewModel) {
+    val prefs by viewModel.preferences.collectAsStateWithLifecycle()
+    val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
+    val calcState by viewModel.calcState.collectAsStateWithLifecycle()
+    val discountState by viewModel.discountState.collectAsStateWithLifecycle()
+    val splitState by viewModel.splitState.collectAsStateWithLifecycle()
+    val ageState by viewModel.ageState.collectAsStateWithLifecycle()
+    val historyEntries by viewModel.historyEntries.collectAsStateWithLifecycle()
+    val historySearch by viewModel.historySearch.collectAsStateWithLifecycle()
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showHistorySheet by remember { mutableStateOf(false) }
+
+    val copiedMessage = stringResource(R.string.copied_toast)
+    val savedMessage = stringResource(R.string.saved_toast)
+
+    val copyToClipboard: (String) -> Unit = { text ->
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Havyn Result", text))
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(copiedMessage)
+        }
+    }
+
+    val notifySaved: () -> Unit = {
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(savedMessage)
+        }
+    }
+
+    // Back handler for secondary tabs returns smoothly to Standard Calculator
+    BackHandler(enabled = selectedTab != AppTab.CALCULATOR && !showHistorySheet) {
+        viewModel.selectTab(AppTab.CALCULATOR)
+    }
+
+    AuroraGlassBackground {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isExpanded = maxWidth >= 720.dp
+
+            Scaffold(
+                containerColor = Color.Transparent,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier.navigationBarsPadding()
+                    )
+                },
+                topBar = {
+                    GlassTopBar(
+                        isDarkMode = prefs.isDarkMode,
+                        historyCount = historyEntries.size,
+                        showHistoryButton = !isExpanded,
+                        onToggleTheme = viewModel::toggleDarkMode,
+                        onOpenHistory = { showHistorySheet = true }
+                    )
+                },
+                bottomBar = {
+                    GlassBottomNavigationBar(
+                        selectedTab = selectedTab,
+                        onSelectTab = viewModel::selectTab
+                    )
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                        .padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    // Main Calculator / Life Tools Area
+                    Box(
+                        modifier = Modifier
+                            .weight(if (isExpanded) 1.18f else 1f)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.TopCenter
+                    ) {
+                        val contentModifier = if (isExpanded) {
+                            Modifier.fillMaxSize().widthIn(max = 560.dp)
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+
+                        AnimatedContent(
+                            targetState = selectedTab,
+                            transitionSpec = {
+                                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                                (fadeIn() + slideInHorizontally { it / 8 * dir }) togetherWith
+                                    (fadeOut() + slideOutHorizontally { -it / 8 * dir })
+                            },
+                            label = "tab_content",
+                            modifier = contentModifier
+                        ) { tab ->
+                            when (tab) {
+                                AppTab.CALCULATOR -> StandardCalculatorScreen(
+                                    state = calcState,
+                                    wordLanguage = prefs.wordLanguage,
+                                    onSelectLanguage = viewModel::setWordLanguage,
+                                    onDigit = viewModel::onDigit,
+                                    onDecimal = viewModel::onDecimal,
+                                    onOperator = viewModel::onOperator,
+                                    onPercent = viewModel::onPercent,
+                                    onToggleSign = viewModel::onToggleSign,
+                                    onParentheses = viewModel::onParentheses,
+                                    onBackspace = viewModel::onBackspace,
+                                    onClear = viewModel::onClear,
+                                    onEquals = viewModel::onEquals,
+                                    onCopyText = copyToClipboard
+                                )
+
+                                AppTab.DISCOUNT -> DiscountScreen(
+                                    state = discountState,
+                                    wordLanguage = prefs.wordLanguage,
+                                    onSelectLanguage = viewModel::setWordLanguage,
+                                    onOriginalPriceChange = viewModel::onDiscountOriginalPriceChanged,
+                                    onDiscountPercentChange = viewModel::onDiscountPercentChanged,
+                                    onCopyResult = copyToClipboard,
+                                    onSaveToHistory = {
+                                        viewModel.saveDiscountToHistory()
+                                        notifySaved()
+                                    }
+                                )
+
+                                AppTab.SPLIT -> SplitBillScreen(
+                                    state = splitState,
+                                    wordLanguage = prefs.wordLanguage,
+                                    onSelectLanguage = viewModel::setWordLanguage,
+                                    onTotalBillChange = viewModel::onSplitTotalChanged,
+                                    onFriendsCountChange = viewModel::onSplitFriendsChanged,
+                                    onTipPercentChange = viewModel::onSplitTipChanged,
+                                    onCopyResult = copyToClipboard,
+                                    onSaveToHistory = {
+                                        viewModel.saveSplitToHistory()
+                                        notifySaved()
+                                    }
+                                )
+
+                                AppTab.AGE -> AgeScreen(
+                                    state = ageState,
+                                    onBirthDateSelected = viewModel::onBirthDateSelected,
+                                    onAsOfDateSelected = viewModel::onAsOfDateSelected,
+                                    onCopyResult = copyToClipboard,
+                                    onSaveToHistory = {
+                                        viewModel.saveAgeToHistory()
+                                        notifySaved()
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Persistent Smart Labeled History side panel on tablets / expanded screens
+                    if (isExpanded) {
+                        GlassCard(
+                            modifier = Modifier
+                                .weight(0.82f)
+                                .fillMaxHeight()
+                                .padding(end = 16.dp),
+                            shape = RoundedCornerShape(30.dp),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                            elevation = 10.dp
+                        ) {
+                            HistoryPanel(
+                                entries = historyEntries,
+                                searchQuery = historySearch,
+                                onSearchQueryChange = viewModel::updateHistorySearch,
+                                onUseResult = viewModel::loadHistoryResult,
+                                onUpdateNote = viewModel::updateHistoryNote,
+                                onDeleteEntry = viewModel::deleteHistoryEntry,
+                                onClearAll = viewModel::clearAllHistory
+                            )
+                        }
+                    }
+                }
+            }
+
+            // History Modal Sheet for compact screens (phones)
+            if (showHistorySheet && !isExpanded) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                val palette = GlassTheme.palette
+                ModalBottomSheet(
+                    onDismissRequest = { showHistorySheet = false },
+                    sheetState = sheetState,
+                    containerColor = if (palette.isDark) Color(0xF5141416) else Color(0xF7F5F5F7),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(topStart = 34.dp, topEnd = 34.dp)
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.82f)) {
+                        HistoryPanel(
+                            entries = historyEntries,
+                            searchQuery = historySearch,
+                            onSearchQueryChange = viewModel::updateHistorySearch,
+                            onUseResult = { entry ->
+                                viewModel.loadHistoryResult(entry)
+                                showHistorySheet = false
+                            },
+                            onUpdateNote = viewModel::updateHistoryNote,
+                            onDeleteEntry = viewModel::deleteHistoryEntry,
+                            onClearAll = viewModel::clearAllHistory,
+                            onClose = { showHistorySheet = false }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassTopBar(
+    isDarkMode: Boolean,
+    historyCount: Int,
+    showHistoryButton: Boolean,
+    onToggleTheme: () -> Unit,
+    onOpenHistory: () -> Unit
+) {
+    val palette = GlassTheme.palette
+    val rotation by animateFloatAsState(
+        targetValue = if (isDarkMode) 0f else 180f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessLow
+        ),
+        label = "theme_icon_spin"
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        // Minimal monochrome Havyn liquid-glass mark
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            if (palette.isDark) listOf(Color(0xFF2C2C2E), Color(0xFF141416))
+                            else listOf(Color(0xFF1C1C1E), Color(0xFF000000))
+                        )
+                    )
+                    .border(
+                        width = 0.9.dp,
+                        brush = Brush.linearGradient(
+                            listOf(
+                                Color.White.copy(alpha = if (palette.isDark) 0.55f else 0.3f),
+                                Color.White.copy(alpha = 0.12f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(11.dp)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "H",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
+                )
+            }
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.5).sp
+            )
+        }
+
+        // Right Controls: History + Smooth Light/Dark Mode Toggle
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (showHistoryButton) {
+                Surface(
+                    shape = CircleShape,
+                    color = palette.cardFillTop,
+                    border = BorderStroke(1.dp, palette.cardBorder)
+                ) {
+                    IconButton(
+                        onClick = onOpenHistory,
+                        modifier = Modifier.testTag("top_history_button")
+                    ) {
+                        BadgedBox(
+                            badge = {
+                                if (historyCount > 0) {
+                                    Badge(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ) {
+                                        Text(
+                                            text = if (historyCount > 99) "99+" else historyCount.toString(),
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = stringResource(R.string.cd_open_history),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = palette.cardFillTop,
+                border = BorderStroke(1.dp, palette.cardBorder)
+            ) {
+                IconButton(
+                    onClick = onToggleTheme,
+                    modifier = Modifier.testTag("top_theme_toggle_button")
+                ) {
+                    Icon(
+                        imageVector = if (isDarkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = stringResource(R.string.cd_toggle_theme),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.graphicsLayer { rotationZ = rotation }
+                    )
+                }
+            }
+        }
+    }
+}
+
+private data class NavTabItem(
+    val tab: AppTab,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+@Composable
+private fun GlassBottomNavigationBar(
+    selectedTab: AppTab,
+    onSelectTab: (AppTab) -> Unit
+) {
+    val palette = GlassTheme.palette
+    val items = remember {
+        listOf(
+            NavTabItem(AppTab.CALCULATOR, R.string.tab_calculator, Icons.Rounded.Calculate, Icons.Outlined.Calculate, "tab_calc"),
+            NavTabItem(AppTab.DISCOUNT, R.string.tab_discount, Icons.Rounded.LocalOffer, Icons.Outlined.LocalOffer, "tab_discount"),
+            NavTabItem(AppTab.SPLIT, R.string.tab_split, Icons.Rounded.Groups, Icons.Outlined.Groups, "tab_split"),
+            NavTabItem(AppTab.AGE, R.string.tab_age, Icons.Rounded.Cake, Icons.Outlined.Cake, "tab_age")
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .shadow(
+                    elevation = 14.dp,
+                    shape = RoundedCornerShape(50),
+                    ambientColor = Color.Black.copy(alpha = if (palette.isDark) 0.65f else 0.10f),
+                    spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.65f else 0.10f)
+                )
+                .clip(RoundedCornerShape(50))
+                .background(palette.navBarFill)
+                .border(
+                    width = 0.9.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            palette.cardSpecular,
+                            palette.navBarBorder,
+                            palette.navBarBorder.copy(alpha = palette.navBarBorder.alpha * 0.4f)
+                        )
+                    ),
+                    shape = RoundedCornerShape(50)
+                )
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { item ->
+                val isSelected = selectedTab == item.tab
+                val tint = if (isSelected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val pillBg = if (isSelected) palette.navActivePill else Color.Transparent
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(item.testTag)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 52.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(pillBg)
+                        .clickable(
+                            role = Role.Tab,
+                            onClick = { onSelectTab(item.tab) }
+                        )
+                        .padding(vertical = 7.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
+                        contentDescription = stringResource(item.labelRes),
+                        tint = tint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.size(2.dp))
+                    Text(
+                        text = stringResource(item.labelRes),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = tint,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}

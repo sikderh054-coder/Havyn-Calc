@@ -1,0 +1,92 @@
+<resources>
+    <string name="app_name">Havyn</string>
+
+    <!-- Navigation Tabs -->
+    <string name="tab_calculator">Calc</string>
+    <string name="tab_discount">Discount</string>
+    <string name="tab_split">Split</string>
+    <string name="tab_age">Age</string>
+
+    <!-- Header & Common -->
+    <string name="cd_toggle_theme">Toggle light or dark mode</string>
+    <string name="cd_open_history">Open calculation history</string>
+    <string name="cd_copy_result">Copy result</string>
+    <string name="cd_backspace">Delete last character</string>
+    <string name="copied_toast">Copied to clipboard</string>
+    <string name="copy_label">Copy</string>
+    <string name="copied_label">Copied</string>
+    <string name="save_label">Save</string>
+    <string name="saved_toast">Saved to history</string>
+    <string name="cancel_label">Cancel</string>
+    <string name="delete_label">Delete</string>
+    <string name="clear_all_label">Clear All</string>
+    <string name="close_label">Close</string>
+
+    <!-- Number to Words -->
+    <string name="lang_en">EN</string>
+    <string name="lang_bn">বাং</string>
+    <string name="cd_switch_word_lang">Switch number to words language</string>
+    <string name="words_placeholder">Zero</string>
+    <string name="words_placeholder_bn">শূন্য</string>
+
+    <!-- Calculator Keys & States -->
+    <string name="error_invalid_expression">Invalid expression</string>
+    <string name="error_divide_by_zero">Cannot divide by 0</string>
+    <string name="calculator_hint_ready">Tap keys to calculate</string>
+
+    <!-- History Panel -->
+    <string name="history_title">Smart History</string>
+    <string name="history_subtitle">Tap any note icon to label calculations</string>
+    <string name="history_search_hint">Search notes, math, or results…</string>
+    <string name="history_empty_title">No saved calculations yet</string>
+    <string name="history_empty_tip">Press = on the calculator or save a life calculation to build your labeled history.</string>
+    <string name="history_clear_confirm_title">Clear all history?</string>
+    <string name="history_clear_confirm_body">All saved calculations and custom notes will be permanently removed from this device.</string>
+    <string name="history_edit_note_title">Add or edit note</string>
+    <string name="history_note_placeholder">e.g. বাজার ও রিকশা ভাড়া or Coffee run</string>
+    <string name="history_add_note_button">Add note</string>
+    <string name="cd_edit_note">Edit note</string>
+    <string name="cd_delete_entry">Delete history item</string>
+    <string name="cd_use_result">Load result into calculator</string>
+    <string name="cd_clear_search">Clear search</string>
+
+    <!-- Discount Calculator -->
+    <string name="discount_title">Discount Calculator</string>
+    <string name="discount_subtitle">See your final price &amp; instant savings</string>
+    <string name="discount_original_price">Original Price</string>
+    <string name="discount_percentage">Discount Percentage (%)</string>
+    <string name="discount_final_price">Final Price</string>
+    <string name="discount_you_save">You Save</string>
+    <string name="discount_presets">Quick Presets</string>
+    <string name="discount_price_placeholder">0</string>
+    <string name="discount_saved_note_prefix">Discount</string>
+
+    <!-- Split Bill Calculator -->
+    <string name="split_title">Split Bill</string>
+    <string name="split_subtitle">Divide bills cleanly among friends</string>
+    <string name="split_total_bill">Total Bill Amount</string>
+    <string name="split_friends_count">Number of Friends</string>
+    <string name="split_tip_label">Tip (%)</string>
+    <string name="split_each_pays">Each Person Pays</string>
+    <string name="split_total_with_tip">Total w/ Tip</string>
+    <string name="split_tip_amount">Tip Amount</string>
+    <string name="cd_decrease_friends">Decrease friends</string>
+    <string name="cd_increase_friends">Increase friends</string>
+
+    <!-- Age Calculator -->
+    <string name="age_title">Age Calculator</string>
+    <string name="age_subtitle">Exact age down to years, months &amp; days</string>
+    <string name="age_dob_label">Date of Birth</string>
+    <string name="age_as_of_label">Calculate As Of</string>
+    <string name="age_pick_date">Choose date</string>
+    <string name="age_years">Years</string>
+    <string name="age_months">Months</string>
+    <string name="age_days">Days</string>
+    <string name="age_next_birthday">Next Birthday</string>
+    <string name="age_birthday_today">Happy Birthday today!</string>
+    <string name="age_born_on">Born on</string>
+    <string name="age_total_months">Total Months</string>
+    <string name="age_total_weeks">Total Weeks</string>
+    <string name="age_total_days">Total Days</string>
+    <string name="age_error_future_dob">Birth date must be on or before the target date.</string>
+</resources>
