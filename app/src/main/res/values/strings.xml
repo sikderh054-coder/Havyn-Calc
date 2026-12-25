@@ -89,4 +89,11 @@
     <string name="age_total_weeks">Total Weeks</string>
     <string name="age_total_days">Total Days</string>
     <string name="age_error_future_dob">Birth date must be on or before the target date.</string>
+
+    <!-- About Dialog -->
+    <string name="cd_open_about">About Havyn</string>
+    <string name="about_app_name">Havyn (v1.0)</string>
+    <string name="about_developer_label">Developer</string>
+    <string name="about_developer_name">Hasib Shikder</string>
+    <string name="about_instagram_button">Instagram: @aura_of_wine_</string>
 </resources>

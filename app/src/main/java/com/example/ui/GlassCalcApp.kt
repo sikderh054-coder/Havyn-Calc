@@ -3,6 +3,8 @@ package com.example.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
@@ -49,9 +51,11 @@ import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +65,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -80,9 +85,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.components.AuroraGlassBackground
@@ -111,6 +119,7 @@ fun GlassCalcApp(viewModel: CalculatorViewModel) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showHistorySheet by remember { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
 
     val copiedMessage = stringResource(R.string.copied_toast)
     val savedMessage = stringResource(R.string.saved_toast)
@@ -155,7 +164,8 @@ fun GlassCalcApp(viewModel: CalculatorViewModel) {
                         historyCount = historyEntries.size,
                         showHistoryButton = !isExpanded,
                         onToggleTheme = viewModel::toggleDarkMode,
-                        onOpenHistory = { showHistorySheet = true }
+                        onOpenHistory = { showHistorySheet = true },
+                        onOpenAbout = { showAboutDialog = true }
                     )
                 },
                 bottomBar = {
@@ -306,6 +316,19 @@ fun GlassCalcApp(viewModel: CalculatorViewModel) {
                     }
                 }
             }
+
+            if (showAboutDialog) {
+                AboutHavynDialog(
+                    onDismiss = { showAboutDialog = false },
+                    onOpenInstagram = {
+                        val intent = Intent(
+                            Intent.ACTION_VIEW,
+                            Uri.parse("https://www.instagram.com/aura_of_wine_?jplx=MWlkbGs2Z2piaTJrMw==")
+                        )
+                        runCatching { context.startActivity(intent) }
+                    }
+                )
+            }
         }
     }
 }
@@ -316,7 +339,8 @@ private fun GlassTopBar(
     historyCount: Int,
     showHistoryButton: Boolean,
     onToggleTheme: () -> Unit,
-    onOpenHistory: () -> Unit
+    onOpenHistory: () -> Unit,
+    onOpenAbout: () -> Unit
 ) {
     val palette = GlassTheme.palette
     val rotation by animateFloatAsState(
@@ -341,8 +365,11 @@ private fun GlassTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            val aboutCd = stringResource(R.string.cd_open_about)
             Box(
                 modifier = Modifier
+                    .testTag("top_logo_button")
+                    .minimumInteractiveComponentSize()
                     .size(36.dp)
                     .clip(RoundedCornerShape(11.dp))
                     .background(
@@ -360,7 +387,9 @@ private fun GlassTopBar(
                             )
                         ),
                         shape = RoundedCornerShape(11.dp)
-                    ),
+                    )
+                    .semantics { contentDescription = aboutCd }
+                    .clickable(role = Role.Button, onClick = onOpenAbout),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -540,3 +569,156 @@ private fun GlassBottomNavigationBar(
         }
     }
 }
+
+@Composable
+private fun AboutHavynDialog(
+    onDismiss: () -> Unit,
+    onOpenInstagram: () -> Unit
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        val cardShape = RoundedCornerShape(30.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 340.dp)
+                .shadow(
+                    elevation = 24.dp,
+                    shape = cardShape,
+                    ambientColor = Color.Black.copy(alpha = 0.72f),
+                    spotColor = Color.Black.copy(alpha = 0.72f)
+                )
+                .clip(cardShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xF01C1C1E), Color(0xF2101012))
+                    )
+                )
+                .border(
+                    width = 0.9.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.38f),
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.08f),
+                            Color.White.copy(alpha = 0.24f)
+                        )
+                    ),
+                    shape = cardShape
+                )
+                .padding(horizontal = 24.dp, vertical = 24.dp)
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Minimal monochrome H mark
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFF2C2C2E), Color(0xFF141416))
+                            )
+                        )
+                        .border(
+                            width = 0.9.dp,
+                            brush = Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.55f),
+                                    Color.White.copy(alpha = 0.12f)
+                                )
+                            ),
+                            shape = RoundedCornerShape(14.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "H",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 24.sp
+                    )
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.about_app_name),
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.testTag("about_app_name_text")
+                    )
+                    Text(
+                        text = "${stringResource(R.string.about_developer_label)}: ${stringResource(R.string.about_developer_name)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFFB8B8BE),
+                        modifier = Modifier.testTag("about_developer_text")
+                    )
+                }
+
+                HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+
+                // Instagram button
+                Surface(
+                    onClick = onOpenInstagram,
+                    shape = RoundedCornerShape(50),
+                    color = Color.White.copy(alpha = 0.12f),
+                    border = BorderStroke(0.9.dp, Color.White.copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("about_instagram_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.about_instagram_button),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            maxLines = 1
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInNew,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+
+                // Close button
+                Surface(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(50),
+                    color = Color.White,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("about_close_button")
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.close_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.Black,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
